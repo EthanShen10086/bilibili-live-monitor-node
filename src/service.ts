@@ -9,6 +9,7 @@ import { Official } from "./official.js";
 import { inWindow, backoff } from "./schedule.js";
 import { RemoteError } from "./http.js";
 import { acquire, log } from "./runtime.js";
+import { redactText } from "./redact.js";
 import { HEARTBEAT_MS, StatusWriter, QueueSchedule, WakeSignal } from "./worker-control.js";
 export async function runService(root: string, c: Config) {
   validateCredentials(c);
@@ -16,12 +17,16 @@ export async function runService(root: string, c: Config) {
   let store: Store | undefined;
   let running = true;
   const wake = new WakeSignal();
-  const stop = () => {
+  const stop = (signal: NodeJS.Signals) => {
+    if (!running) return;
     running = false;
     wake.signal();
+    log("shutdown", { signal });
   };
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
+  const onTerm = () => stop("SIGTERM");
+  const onInt = () => stop("SIGINT");
+  process.on("SIGTERM", onTerm);
+  process.on("SIGINT", onInt);
   let official: Official | undefined;
   const intervalMs = pollingIntervalMs(c.detector.polling);
   let currentIntervalMs = intervalMs;
@@ -90,8 +95,9 @@ export async function runService(root: string, c: Config) {
             official = undefined;
           } catch (e) {
             status.detector_state = "session_cleanup_failed";
-            status.last_error =
-              e instanceof RemoteError ? e.message : "Official cleanup failed";
+            status.last_error = redactText(
+              e instanceof RemoteError ? e.message : "Official cleanup failed",
+            );
             report();
             await wake.wait(HEARTBEAT_MS);
             continue;
@@ -145,8 +151,9 @@ export async function runService(root: string, c: Config) {
             failures++;
             pollFatal = e instanceof RemoteError && !e.retryable;
             status.detector_state = pollFatal ? "blocked" : "retrying";
-            status.last_error =
-              e instanceof RemoteError ? e.message : "Room probe failed";
+            status.last_error = redactText(
+              e instanceof RemoteError ? e.message : "Room probe failed",
+            );
             nextPoll =
               Date.now() +
               backoff(failures, currentIntervalMs);
@@ -214,10 +221,11 @@ export async function runService(root: string, c: Config) {
           } catch (e) {
             officialFailures++;
             officialFatal = e instanceof RemoteError && !e.retryable;
-            status.last_error =
+            status.last_error = redactText(
               e instanceof RemoteError
                 ? e.message
-                : "Official connection failed";
+                : "Official connection failed",
+            );
             status.detector_state = officialFatal ? "blocked" : "retrying";
             if (official) {
               try {
@@ -260,8 +268,8 @@ export async function runService(root: string, c: Config) {
             e instanceof RemoteError
               ? e
               : new RemoteError("Notification", "send_failed");
-          db.failed(job, error.message, error.retryable);
-          status.notification_error = error.message;
+          db.failed(job, redactText(error.message), error.retryable);
+          status.notification_error = redactText(error.message);
           log("notification_error", {
             key: job.key,
             code: error.message,
@@ -291,8 +299,8 @@ export async function runService(root: string, c: Config) {
     status.detector_state = "stopped";
     report(true);
     store?.close();
-    process.off("SIGTERM", stop);
-    process.off("SIGINT", stop);
+    process.off("SIGTERM", onTerm);
+    process.off("SIGINT", onInt);
     await release();
   }
 }

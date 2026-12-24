@@ -69,13 +69,17 @@ export async function awaitBootApproval(
   const wake = new WakeSignal();
   const writer = new StatusWriter(path.join(root, "var/status.json"));
   let dialog: ReturnType<typeof execFile> | undefined;
-  const stop = () => {
+  const stop = (signal: NodeJS.Signals) => {
+    if (!running) return;
     running = false;
     wake.signal();
     dialog?.kill("SIGTERM");
+    log("shutdown", { signal });
   };
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
+  const onTerm = () => stop("SIGTERM");
+  const onInt = () => stop("SIGINT");
+  process.on("SIGTERM", onTerm);
+  process.on("SIGINT", onInt);
   const report = (state: string) =>
     writer.report({
       pid: process.pid,
@@ -117,8 +121,8 @@ export async function awaitBootApproval(
     report("stopped");
     return false;
   } finally {
-    process.off("SIGTERM", stop);
-    process.off("SIGINT", stop);
+    process.off("SIGTERM", onTerm);
+    process.off("SIGINT", onInt);
     await release();
   }
 }

@@ -139,6 +139,20 @@ test("minute interval worker waits before the next query", async (t) => {
 });
 
 
+test("SIGINT stops the worker and records a clean shutdown", async (t) => {
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"monitor-sigint-"));fs.copyFileSync(path.join(project,"config.yaml"),path.join(root,"config.yaml"));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const child=spawn(process.execPath,[path.join(project,"dist/test/fixtures/service.js"),root,"outside"],{stdio:["ignore","pipe","pipe"]});
+ let error="";child.stderr.on("data",d=>error+=d);const done=new Promise<number|null>(resolve=>child.on("exit",resolve));
+ try {
+  let first:any;
+  for(let i=0;i<100;i++){await sleep(50);try{first=JSON.parse(fs.readFileSync(path.join(root,"var/status.json"),"utf8"));if(first.detector_state==="outside_window")break}catch{}}
+  assert.equal(first?.detector_state,"outside_window",error);
+  const stoppedAt=Date.now();child.kill("SIGINT");assert.equal(await done,0,error);assert.ok(Date.now()-stoppedAt<2500,"SIGINT shutdown waited for idle timer");
+  const stopped=JSON.parse(fs.readFileSync(path.join(root,"var/status.json"),"utf8"));
+  assert.equal(stopped.running,false);assert.equal(stopped.detector_state,"stopped");
+ }finally{if(child.exitCode===null){child.kill("SIGKILL");await done}}
+});
+
 test("idle worker keeps its status file stable and stops promptly", async (t) => {
  const root=fs.mkdtempSync(path.join(os.tmpdir(),"monitor-idle-"));fs.copyFileSync(path.join(project,"config.yaml"),path.join(root,"config.yaml"));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const child=spawn(process.execPath,[path.join(project,"dist/test/fixtures/service.js"),root,"outside"],{stdio:["ignore","pipe","pipe"]});
