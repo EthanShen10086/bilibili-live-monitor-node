@@ -3,11 +3,14 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import lockfile from "proper-lockfile";
 import { appendBoundedLog, captureManagedLogs } from "./bounded-logs.js";
+import { redactText, redactValue } from "./redact.js";
 export const sleep = (ms: number) =>
   new Promise<void>((r) => setTimeout(r, ms));
 export function atomicJson(file: string, value: unknown) {
   const tmp = `${file}.${randomUUID()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
+  fs.writeFileSync(tmp, JSON.stringify(redactValue(value), null, 2) + "\n", {
+    mode: 0o600,
+  });
   fs.renameSync(tmp, file);
 }
 export async function acquire(root: string, name = "instance") {
@@ -43,11 +46,13 @@ export function configureLogs(root: string) {
   captureManagedLogs(root);
 }
 export function log(event: string, details: Record<string, unknown> = {}) {
-  const line = JSON.stringify({
-    time: new Date().toISOString(),
-    event,
-    ...details,
-  });
+  const line = redactText(
+    JSON.stringify({
+      time: new Date().toISOString(),
+      event,
+      ...(redactValue(details) as Record<string, unknown>),
+    }),
+  );
   if (!logFile) {
     console.log(line);
     return;

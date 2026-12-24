@@ -1,4 +1,6 @@
 # Credentials and user-specific settings
+.env*
+!.env.example
 **/.env
 **/.env.*
 !**/.env.example

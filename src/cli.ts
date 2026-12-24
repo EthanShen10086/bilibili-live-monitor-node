@@ -19,6 +19,7 @@ import { probeRoom } from "./bilibili.js";
 import { Feishu } from "./feishu.js";
 import { runService } from "./service.js";
 import { acquire, readStatus, configureLogs, log } from "./runtime.js";
+import { redactError } from "./redact.js";
 import {
   remote,
   deploySwitch,
@@ -285,7 +286,7 @@ async function main() {
   throw new Error("Unknown command; run monitor help");
 }
 main().catch((e) => {
-  const message = e instanceof Error ? e.message : "Operation failed";
+  const message = redactError(e);
   if (managed) log("fatal_error", { message });
   else console.error(message);
   process.exitCode = 1;

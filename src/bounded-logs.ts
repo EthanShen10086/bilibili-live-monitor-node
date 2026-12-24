@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { redactText } from "./redact.js";
 export const LOG_LIMIT = 2 * 1024 * 1024;
 const CHUNK_LIMIT = 64 * 1024;
 
@@ -13,7 +14,8 @@ function trim(file: string) {
 }
 export function appendBoundedLog(file: string, value: string | Uint8Array) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  let bytes = typeof value === "string" ? Buffer.from(value.slice(-CHUNK_LIMIT)) : Buffer.from(value.subarray(Math.max(0, value.length - CHUNK_LIMIT)));
+  const text = redactText(typeof value === "string" ? value : Buffer.from(value).toString("utf8"));
+  let bytes = Buffer.from(text.slice(-CHUNK_LIMIT));
   if (bytes.length > CHUNK_LIMIT) bytes = bytes.subarray(-CHUNK_LIMIT);
   for (const name of [file, file + ".1", file + ".2", file + ".3"]) trim(name);
   if (fs.existsSync(file) && fs.statSync(file).size + bytes.length > LOG_LIMIT) {

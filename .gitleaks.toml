@@ -1,0 +1,17 @@
+title = "bilibili-live-monitor-node"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented placeholders, unit-test fixtures, and the empty env example"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)node_modules/''',
+  '''(^|/)dist/''',
+  '''(^|/)\.runtime/''',
+]
+regexes = [
+  '''https://open\.feishu\.cn/open-apis/bot/v2/hook/(?:unit-test(?:-hook-id)?|test|fake|persist-secret-hook|你的实际地址)''',
+  '''FEISHU_WEBHOOK_SECRET=机器人签名密钥''',
+]
